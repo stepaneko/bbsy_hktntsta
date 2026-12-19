@@ -16,6 +16,26 @@
         "httpMethod": "GET",
         "type": "CMD"
       },
+      "health": {
+        "realization": "api/controllers/TrialController.health",
+        "httpMethod": "GET",
+        "type": "CMD"
+      },
+      "item/list": {
+        "realization": "api/controllers/TrialController.listItems",
+        "httpMethod": "GET",
+        "type": "CMD"
+      },
+      "loan/create": {
+        "realization": "api/controllers/TrialController.createLoan",
+        "httpMethod": "POST",
+        "type": "CMD"
+      },
+      "loan/listByUser": {
+        "realization": "api/controllers/TrialController.listLoansByUser",
+        "httpMethod": "GET",
+        "type": "CMD"
+      },
       "defaultUve": {
         "realization": "index.html",
         "httpMethod": "GET",

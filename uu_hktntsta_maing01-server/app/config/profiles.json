@@ -19,6 +19,22 @@
         "sysStateList": ["created", "assigned", "active", "restricted", "readOnly", "closed", "suspended"],
         "profileList": ["Public"]
       },
+      "health": {
+        "sysStateList": ["created", "assigned", "active", "restricted", "readOnly", "closed", "suspended"],
+        "profileList": ["Public"]
+      },
+      "item/list": {
+        "sysStateList": ["created", "assigned", "active", "restricted", "readOnly"],
+        "profileList": ["Public"]
+      },
+      "loan/create": {
+        "sysStateList": ["created", "assigned", "active"],
+        "profileList": ["Public"]
+      },
+      "loan/listByUser": {
+        "sysStateList": ["created", "assigned", "active", "restricted", "readOnly"],
+        "profileList": ["Public"]
+      },
       "defaultUve": {
         "profileList": ["Public"]
       },

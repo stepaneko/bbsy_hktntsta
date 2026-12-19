@@ -45,3 +45,8 @@ trigger: always_on
 ## Binární data (pouze pokud zadání vyžaduje soubory/obrázky)
 - Jednoduchý upload/download bez vlastní logiky: `uu_appg01_binarystore-cmd` + registrace v `profiles.json` a URI `binary` v `env/development.json`.
 - S vlastní byznys logikou: `uu_appg01_binarystore` (`UuBinaryDao` -> `insertFromStream`, `openDownloadStream`, `deleteOne`), v controlleru `ucEnv.setBinaryDtoOut(dtoOut, dtoIn.contentDisposition)`, validace typu `binary()` a `oneOf(["inline", "attachment"])`.
+
+## Poznámky k běhu (v6)
+- Chyba uu-app-workspace/forbiddenAsidSysState (currentSysState: "created"): Jakmile uuAppServer běží nad novou/čistou MongoDB databází (uu_hktntsta), každé volání vrátí 503, dokud se neinicializuje asid a awid (přechod ze stavu created do active).
+- Validace whitespace-only stringů v uuAppServer: Ověřený zápis do validation_types/ je string(/^(?!\s*$).{1,128}$/).isRequired().
+- Změny v mappings.json / profiles.json: uu_appg01_devkit je při startu kopíruje do target/, takže po jejich úpravě je vždy nutný restart npm start.
