@@ -47,6 +47,6 @@ trigger: always_on
 - S vlastní byznys logikou: `uu_appg01_binarystore` (`UuBinaryDao` -> `insertFromStream`, `openDownloadStream`, `deleteOne`), v controlleru `ucEnv.setBinaryDtoOut(dtoOut, dtoIn.contentDisposition)`, validace typu `binary()` a `oneOf(["inline", "attachment"])`.
 
 ## Poznámky k běhu (v6)
-- Chyba uu-app-workspace/forbiddenAsidSysState (currentSysState: "created"): Jakmile uuAppServer běží nad novou/čistou MongoDB databází (uu_hktntsta), každé volání vrátí 503, dokud se neinicializuje asid a awid (přechod ze stavu created do active).
-- Validace whitespace-only stringů v uuAppServer: Ověřený zápis do validation_types/ je string(/^(?!\s*$).{1,128}$/).isRequired().
-- Změny v mappings.json / profiles.json: uu_appg01_devkit je při startu kopíruje do target/, takže po jejich úpravě je vždy nutný restart npm start.
+- **Inicializace čisté DB (`asid`/`awid`):** Nad prázdnou MongoDB vrací `uuAppServer` chybu `503 uu-app-workspace/forbiddenAsidSysState` (`currentSysState: "created"`). Připrav idempotentní skript `scripts/app-init.js` (`npm run app:init`), který v interní DB (`uu_hktntsta` / dle `env/development.json`) provede upsert `sysUuSubAppInstance` (`asid`) a `sysUuAppWorkspace` (`awid`) se stavem `sysState: "active"`.
+- **Validace neprázdných stringů:** Pro odmítnutí whitespace-only vstupů používej `string(/^(?!\s*$).{1,128}$/).isRequired()`.
+- **Restart po změně configu:** Po úpravě `mappings.json` nebo `profiles.json` je nutný restart `npm start` (devkit je kopíruje do `target/` při startu).

@@ -1,7 +1,137 @@
-# Development and Usage
+# BBSY Trial — Výpůjčky vybavení (`uuAppServer`)
 
-See following guidelines:
+Backendová aplikace nad frameworkem **uuAppServer** (Node.js) kombinující **PostgreSQL 17** (`trial_users`, `trial_items`) a **MongoDB 8.0** (`trial_loans`) se striktním oddělením vrstev (Controller → ABL → DAO).
 
-- [uuAppg01Devkit Documentation](https://uuapp.plus4u.net/uu-bookkit-maing01/e884539c8511447a977c7ff070e7f2cf/book)
-- [uuApp Server Project (NodeJs)](https://uuapp.plus4u.net/uu-bookkit-maing01/2590bf997d264d959b9d6a88ee1d0ff5/book/page?code=getStarted)
-- [uuApp Client Project (UU5)](https://uuapp.plus4u.net/uu-bookkit-maing01/ed11ec379073476db0aa295ad6c00178/book/page?code=getStartedHooks)
+## Architektura vrstev (`uu_hktntsta_maing01-server/app/`)
+
+- **HTTP / Controller** (`app/api/controllers/trial-controller.js`, `app/api/validation_types/trial-types.js`, `app/api/errors/trial-error.js`): příjem požadavku, validace `dtoIn` schématem, mapování doménových chyb na HTTP statusy (`400`, `404`, `409`, `503`).
+- **ABL** (`app/abl/trial-abl.js`): čistá doménová logika bez přímých SQL/Mongo dotazů (cross-DB kontrola `User`/`Item` v PG, výpočet dostupnosti z `trial_loans` v MongoDB, generování `id` a `createdAt`). Přijímá DAO přes konstruktor (DI) pro izolované unit testy.
+- **DAO** (`app/dao/trial-pg-dao.js`, `app/dao/trial-mongo-dao.js`): parametrizované SQL dotazy (`pg`) a přímý oficiální driver `mongodb` nad databází `workshop`.
+
+---
+
+## 1. Předpoklady a spuštění databází (Docker Compose)
+
+- Node.js 22+ (ověřeno na Node.js `v26.13.1`)
+- Docker + Docker Compose s běžícími kontejnery:
+  - **PostgreSQL 17** na `127.0.0.1:55432` (databáze `workshop`)
+  - **MongoDB 8.0** na `127.0.0.1:27028` (databáze `workshop`, pro interní store uuAppServeru `uu_hktntsta`)
+
+Spuštění workshopového Docker Compose stacku (ve složce s `docker-compose.yml`):
+
+```bash
+docker compose up -d
+docker ps
+```
+
+---
+
+## 2. Konfigurace `.env`
+
+V adresáři `uu_hktntsta_maing01-server/` zkopíruj šablonu `.env.example` do lokálního `.env` (soubor `.env` je v `.gitignore` a nepatří do Gitu):
+
+```bash
+cd uu_hktntsta_maing01-server
+cp .env.example .env
+```
+
+Vyplň přihlašovací údaje v `uu_hktntsta_maing01-server/.env`:
+
+```env
+DATABASE_URL=postgresql://<user>:<password>@127.0.0.1:55432/workshop
+MONGODB_URI=mongodb://<user>:<password>@127.0.0.1:27028/workshop?authSource=admin
+```
+
+Instalace závislostí (pokud ještě neproběhla):
+
+```bash
+npm install
+```
+
+---
+
+## 3. Inicializace dat a uuAppServer workspace
+
+V adresáři `uu_hktntsta_maing01-server/` spusť oba idempotentní inicializační skripty:
+
+```bash
+# 1) Vytvoření tabulek trial_users, trial_items (vč. CHECK constraintů) a vložení testovacích dat
+npm run db:seed
+
+# 2) Aktivace uuSubAppInstance (asid) a uuAppWorkspace (awid) v MongoDB (sysState: "active")
+npm run app:init
+```
+
+Seed vytvoří mj. uživatele `user-1`, `user-2` a položky `item-1` (`total = 1`), `item-2` (`total = 3`), `item-3` (`total = 2`).
+
+---
+
+## 4. Spuštění aplikace a testů
+
+```bash
+cd uu_hktntsta_maing01-server
+
+# Spuštění samotné aplikace na http://127.0.0.1:8080 (nespouští testy)
+npm start
+
+# Spuštění celé testovací sady (vč. izolovaného unit testu ABL)
+npm test
+
+# Spuštění pouze izolovaného unit testu ABL bez sítě a DB
+npx jest test/trial/trial-abl.test.js
+```
+
+---
+
+## 5. Příklady API volání
+
+Základní URL workspace:
+`BASE="http://127.0.0.1:8080/uu-hktntsta-maing01/11111111111111111111111111111111-00000000000000000000000000000000"`
+
+Kompletní sada požadavků pro VS Code REST Client je připravena v [requests/demo.http](requests/demo.http).
+
+```bash
+# Healthcheck (PG + MongoDB) -> 200 OK (při výpadku DB 503)
+curl -s "$BASE/health"
+
+# Výpis položek včetně počtu volných kusů -> 200 OK
+curl -s "$BASE/item/list"
+
+# Vytvoření výpůjčky -> 200 OK (při 0 volných kusech 409 Conflict)
+curl -s -X POST -H "Content-Type: application/json" \
+  -d '{"userId":"user-1","itemId":"item-1"}' \
+  "$BASE/loan/create"
+
+# Výpis výpůjček uživatele -> 200 OK (při neexistujícím uživateli 404)
+curl -s "$BASE/loan/listByUser?userId=user-1"
+
+# Neplatný vstup (whitespace-only) -> 400 Bad Request
+curl -s -X POST -H "Content-Type: application/json" \
+  -d '{"userId":"   ","itemId":"item-1"}' \
+  "$BASE/loan/create"
+```
+
+---
+
+## 6. MongoDB `explain("executionStats")` před a po indexu
+
+Opakovatelný skript vloží 10 000 testovacích výpůjček do reálné kolekce `trial_loans` (10 pro `user-1`) a před měřením odstraní případný index nad `userId`:
+
+```bash
+cd uu_hktntsta_maing01-server
+npm run db:seed:explain
+```
+
+Detailní výstupy `explain("executionStats")` před a po vytvoření indexu `trial_loans_user_id_idx` (`{ userId: 1 }`) včetně interpretace jsou uloženy v [docs/explain-mongodb.md](docs/explain-mongodb.md).
+
+Stručné shrnutí výsledků nad 10 001 dokumenty (`loan/listByUser` pro `user-1`):
+- **Před indexem (`COLLSCAN`)**: `totalDocsExamined = 10 001`, `totalKeysExamined = 0`, `nReturned = 11`, `executionTimeMillis = 3 ms`.
+- **Po indexu (`IXSCAN` → `FETCH`)**: `totalDocsExamined = 11`, `totalKeysExamined = 11`, `nReturned = 11`, `executionTimeMillis = 1 ms`.
+
+---
+
+## 7. Známá omezení
+
+- **Chybí autentizace a autorizace uživatelů:** Všechny trial endpointy jsou v `profiles.json` nastaveny jako `Public` a `userId` posílá klient v požadavku. V produkci by identitu uživatele musel předávat ověřený OIDC token / session.
+- **Souběh (concurrency) napříč PostgreSQL a MongoDB:** Kontrola dostupnosti (`countLoansByItemId < item.total`) a následný zápis výpůjčky do MongoDB neprobíhají v jedné distribuované ACID transakci. Při souběžném požadavku na poslední volný kus může teoreticky dojít k přečerpání kapacity; v produkci by bylo nutné synchronizovat rezervaci atomickým zámkem v PostgreSQL (např. `SELECT ... FOR UPDATE` nebo sloupec `reserved_count` s kompenzačním rollbackem).
+- **Single-tenant data a rozsah CRUD:** Tabulky `trial_users`, `trial_items` a kolekce `trial_loans` nesegmentují data podle `awid`. Správa uživatelů a položek probíhá přes idempotentní seed (`npm run db:seed`), nikoli přes samostatné `create` endpointy.

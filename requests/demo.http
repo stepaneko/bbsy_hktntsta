@@ -1,0 +1,55 @@
+@baseUrl = http://127.0.0.1:8080/uu-hktntsta-maing01/11111111111111111111111111111111-00000000000000000000000000000000
+
+### (a) Healthcheck (PostgreSQL + MongoDB) -> 200 OK
+GET {{baseUrl}}/health
+
+### (b) List items with available count -> 200 OK
+GET {{baseUrl}}/item/list
+
+### (c) Create loan for user-1 and item-1 (total=1) -> 200 OK
+POST {{baseUrl}}/loan/create
+Content-Type: application/json
+
+{
+  "userId": "user-1",
+  "itemId": "item-1"
+}
+
+### (d) Create second loan for item-1 (0 available) -> 409 Conflict (itemNotAvailable)
+POST {{baseUrl}}/loan/create
+Content-Type: application/json
+
+{
+  "userId": "user-2",
+  "itemId": "item-1"
+}
+
+### (e) List loans for user-1 -> 200 OK
+GET {{baseUrl}}/loan/listByUser?userId=user-1
+
+### (f) Invalid input (whitespace-only userId) -> 400 Bad Request (invalidDtoIn)
+POST {{baseUrl}}/loan/create
+Content-Type: application/json
+
+{
+  "userId": "   ",
+  "itemId": "item-1"
+}
+
+### (g1) Unknown user -> 404 Not Found (userNotFound)
+POST {{baseUrl}}/loan/create
+Content-Type: application/json
+
+{
+  "userId": "non-existent-user",
+  "itemId": "item-2"
+}
+
+### (g2) Unknown item -> 404 Not Found (itemNotFound)
+POST {{baseUrl}}/loan/create
+Content-Type: application/json
+
+{
+  "userId": "user-1",
+  "itemId": "non-existent-item"
+}

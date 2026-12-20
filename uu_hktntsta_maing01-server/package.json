@@ -28,6 +28,8 @@
     "undeploy": "uu_appg01_devkit undeploy",
     "start": "uu_appg01_devkit start",
     "db:seed": "node scripts/db-seed.js",
+    "db:seed:explain": "node scripts/db-seed-explain.js",
+    "app:init": "node scripts/app-init.js",
     "prettify": "uu_appg01_devkit prettify",
     "vulnerabilityScan": "uu_appg01_devkit vulnerabilityScan",
     "uuAppBox": "uu_appg01_devkit uuAppBox",
