@@ -1,6 +1,6 @@
 "use strict";
 const { Validator } = require("uu_appg01_server").Validation;
-const { DaoFactory, ObjectStoreError } = require("uu_appg01_server").ObjectStore;
+const { DaoFactory } = require("uu_appg01_server").ObjectStore;
 const { ValidationHelper } = require("uu_appg01_server").AppServer;
 const { Profile, AppClientTokenService, UuAppWorkspace, UuAppWorkspaceError } = require("uu_appg01_server").Workspace;
 const { UriBuilder } = require("uu_appg01_server").Uri;
@@ -24,9 +24,9 @@ class HktntstaMainAbl {
   async init(uri, dtoIn, session) {
     const awid = uri.getAwid();
     // HDS 1
-    let validationResult = this.validator.validate("initDtoInType", dtoIn);
+    const validationResult = this.validator.validate("initDtoInType", dtoIn);
     // A1, A2
-    let uuAppErrorMap = ValidationHelper.processValidationResult(
+    const uuAppErrorMap = ValidationHelper.processValidationResult(
       dtoIn,
       validationResult,
       WARNINGS.initUnsupportedKeys.code,
@@ -35,7 +35,7 @@ class HktntstaMainAbl {
 
     // HDS 2
     const schemas = ["hktntstaMain"];
-    let schemaCreateResults = schemas.map(async (schema) => {
+    const schemaCreateResults = schemas.map(async (schema) => {
       try {
         return await DaoFactory.getDao(schema).createSchema();
       } catch (e) {

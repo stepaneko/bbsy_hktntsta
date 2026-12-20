@@ -11,7 +11,7 @@ class HktntstaMainMongo extends UuObjectDao {
   }
 
   async get(awid, id) {
-    let filter = {
+    const filter = {
       awid: awid,
       id: id,
     };
@@ -19,7 +19,7 @@ class HktntstaMainMongo extends UuObjectDao {
   }
 
   async update(uuObject) {
-    let filter = {
+    const filter = {
       awid: uuObject.awid,
       id: uuObject.id,
     };
@@ -27,7 +27,7 @@ class HktntstaMainMongo extends UuObjectDao {
   }
 
   async remove(uuObject) {
-    let filter = {
+    const filter = {
       awid: uuObject.awid,
       id: uuObject.id,
     };

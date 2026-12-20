@@ -138,7 +138,7 @@ describe("TrialAbl (isolated unit tests)", () => {
   });
 
   test("health reports ok when both DBs respond and error when one fails", async () => {
-    const { abl, pgDao, mongoDao } = createMocks();
+    const { abl, mongoDao } = createMocks();
 
     const okResult = await abl.health();
     expect(okResult).toEqual({

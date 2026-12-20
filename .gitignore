@@ -18,6 +18,8 @@ dist-esm/
 node_modules/
 public/
 target/
+reports/
+coverage/
 doc/
 out/
 build/

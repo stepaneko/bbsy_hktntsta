@@ -79,6 +79,14 @@ npm test
 
 # Spuštění pouze izolovaného unit testu ABL bez sítě a DB
 npx jest test/trial/trial-abl.test.js
+
+# Statická kontrola kódu (ESLint)
+npm run lint
+
+# Generování HTML a JSON reportů do reports/ (ESLint + Jest + coverage v target/coverage/)
+npm run lint:report
+npm run test:report
+npm run report
 ```
 
 ---
@@ -88,7 +96,7 @@ npx jest test/trial/trial-abl.test.js
 Základní URL workspace:
 `BASE="http://127.0.0.1:8080/uu-hktntsta-maing01/11111111111111111111111111111111-00000000000000000000000000000000"`
 
-Kompletní sada požadavků pro VS Code REST Client je připravena v [requests/demo.http](requests/demo.http).
+Kompletní sada požadavků je připravena v [requests/demo.http](requests/demo.http) (VS Code REST Client) i v exportu pro Insomnia [uu_hktntsta_maing01-server/test/insomnia/insomnia-workspace.json](uu_hktntsta_maing01-server/test/insomnia/insomnia-workspace.json) (složka `BBSY Trial — Loans API`, prostředí `localhost`).
 
 ```bash
 # Healthcheck (PG + MongoDB) -> 200 OK (při výpadku DB 503)

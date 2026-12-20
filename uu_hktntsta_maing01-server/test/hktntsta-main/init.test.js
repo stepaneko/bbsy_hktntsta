@@ -12,12 +12,12 @@ afterAll(async () => {
 
 describe("Testing the init uuCmd...", () => {
   test("HDS", async () => {
-    let session = await TestHelper.login("AwidLicenseOwner", false, false);
+    const session = await TestHelper.login("AwidLicenseOwner", false, false);
 
-    let dtoIn = {
+    const dtoIn = {
       uuAppProfileAuthorities: "urn:uu:GGALL",
     };
-    let result = await TestHelper.executePostCommand("sys/uuAppWorkspace/init", dtoIn, session);
+    const result = await TestHelper.executePostCommand("sys/uuAppWorkspace/init", dtoIn, session);
 
     expect(result.status).toEqual(200);
     expect(result.data.uuAppErrorMap).toBeDefined();

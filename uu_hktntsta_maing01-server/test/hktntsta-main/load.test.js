@@ -13,10 +13,10 @@ afterAll(async () => {
 
 describe("Testing the load uuCmd...", () => {
   test("HDS", async () => {
-    let session = await TestHelper.login("AwidLicenseOwner", false, false);
+    const session = await TestHelper.login("AwidLicenseOwner", false, false);
 
-    let dtoIn = {};
-    let result = await TestHelper.executeGetCommand("sys/uuAppWorkspace/load", dtoIn, session);
+    const dtoIn = {};
+    const result = await TestHelper.executeGetCommand("sys/uuAppWorkspace/load", dtoIn, session);
 
     expect(result.status).toEqual(200);
     expect(result.data.uuAppErrorMap).toBeDefined();

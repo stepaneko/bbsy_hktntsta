@@ -12,6 +12,11 @@
     "uu_apprepresentationg01": "^3.0.0"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "eslint-formatter-html": "^2.7.3",
+    "globals": "^17.5.0",
+    "jest-html-reporter": "^4.4.3",
     "uu_appg01_devkit": "^6.10.5",
     "uu_appg01_server-test": "^6.0.0",
     "uu_cloudg02-devkit": "^0.12.0"
@@ -22,6 +27,10 @@
   "scripts": {
     "clean": "uu_appg01_devkit clean",
     "test": "uu_appg01_devkit test",
+    "test:report": "node -e \"require('fs').mkdirSync('reports', { recursive: true })\" && JEST_HTML_REPORTER_OUTPUT_PATH=reports/jest-report.html JEST_HTML_REPORTER_PAGE_TITLE=\"BBSY Trial Test Report\" uu_appg01_devkit test --json --outputFile=reports/jest-report.json --reporters=default --reporters=jest-html-reporter",
+    "lint": "eslint app scripts test",
+    "lint:report": "node -e \"require('fs').mkdirSync('reports', { recursive: true })\" && eslint app scripts test -f eslint-formatter-html -o reports/eslint-report.html && eslint app scripts test -f json -o reports/eslint-report.json",
+    "report": "npm run lint:report && npm run test:report",
     "build": "uu_appg01_devkit build",
     "package": "uu_appg01_devkit package",
     "deploy": "uu_appg01_devkit deploy",
