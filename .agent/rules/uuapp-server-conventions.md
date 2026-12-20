@@ -60,7 +60,7 @@ trigger: always_on
 
 ## Poznámky k běhu a testování (v6)
 - **Inicializace čisté DB (`asid`/`awid`):** Nad prázdnou MongoDB vrací `uuAppServer` chybu `503 uu-app-workspace/forbiddenAsidSysState` (`currentSysState: "created"`). Připrav idempotentní skript `scripts/app-init.js` (`npm run app:init`), který v interní DB dle `env/development.json` provede upsert `sysUuSubAppInstance` (`asid`) a `sysUuAppWorkspace` (`awid`) se stavem `sysState: "active"`.
-- **In-memory cache a restart:** `uu_appg01_workspace` si `sysState` cachuje v paměti a `uu_appg01_devkit` kopíruje `mappings.json` / `profiles.json` do `target/` při startu. Po úpravě configu i po prvním `npm run app:init` vždy restartuj `npm start`.
+- **In-memory cache a restart:** Běžné změny JS kódu v `app/` přenačte `nodemon` automaticky, ale po úpravě `mappings.json` / `profiles.json` (`uu_appg01_devkit` je kopíruje do `target/` při startu) a po prvním `npm run app:init` (in-memory cache `sysState` v `uu_appg01_workspace`) proveď ruční restart `npm start`.
 - **Jednotné `asid`/`awid`:** Hodnoty `asid` a `awid` drž shodné v `env/development.json`, `scripts/app-init.js`, `requests/demo.http` i v prostředí `localhost` v `test/insomnia/insomnia-workspace.json`.
 - **Izolace testovací DB (`env/test.json`):** `env/test.json` nech bez `uuSubAppDataStoreMap` (pak `uu_appg01_server-test` automaticky spustí izolované `mongodb-memory-server`), případně v něm nastav jiný název DB než v `env/development.json`, aby `npm test` nemazal inicializovaný vývojový workspace.
 - **Validace neprázdných stringů:** Pro odmítnutí prázdných i whitespace-only vstupů používej `string(/^(?!\s*$).{1,128}$/).isRequired()`.

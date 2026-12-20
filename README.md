@@ -55,11 +55,14 @@ npm install
 V adresáři `uu_hktntsta_maing01-server/` spusť oba idempotentní inicializační skripty:
 
 ```bash
-# 1) Vytvoření tabulek trial_users, trial_items (vč. CHECK constraintů) a vložení testovacích dat
+# 1) Vytvoření tabulek trial_users, trial_items (vč. CHECK constraintů a reserved_count) a vložení testovacích dat
 npm run db:seed
 
 # 2) Aktivace uuSubAppInstance (asid) a uuAppWorkspace (awid) v MongoDB (sysState: "active")
 npm run app:init
+
+# Reset dat do čistého stavu pro opakovatelné demo (smaže trial_loans a vynuluje reserved_count)
+npm run db:reset
 ```
 
 Seed vytvoří mj. uživatele `user-1`, `user-2` a položky `item-1` (`total = 1`), `item-2` (`total = 3`), `item-3` (`total = 2`).
@@ -87,6 +90,9 @@ npm run lint
 npm run lint:report
 npm run test:report
 npm run report
+
+# Ověření souběhu (5 souběžných POST loan/create na poslední kus item-1 -> 1× 200, 4× 409)
+npm run verify:concurrency
 ```
 
 ---
@@ -141,5 +147,5 @@ Stručné shrnutí výsledků nad 10 001 dokumenty (`loan/listByUser` pro `user-
 ## 7. Známá omezení
 
 - **Chybí autentizace a autorizace uživatelů:** Všechny trial endpointy jsou v `profiles.json` nastaveny jako `Public` a `userId` posílá klient v požadavku. V produkci by identitu uživatele musel předávat ověřený OIDC token / session.
-- **Souběh (concurrency) napříč PostgreSQL a MongoDB:** Kontrola dostupnosti (`countLoansByItemId < item.total`) a následný zápis výpůjčky do MongoDB neprobíhají v jedné distribuované ACID transakci. Při souběžném požadavku na poslední volný kus může teoreticky dojít k přečerpání kapacity; v produkci by bylo nutné synchronizovat rezervaci atomickým zámkem v PostgreSQL (např. `SELECT ... FOR UPDATE` nebo sloupec `reserved_count` s kompenzačním rollbackem).
+- **Souběh (concurrency) napříč PostgreSQL a MongoDB:** Ochrana před souběžnou rezervací posledního kusu je řešena atomickým podmíněným updatem v PostgreSQL (`UPDATE trial_items SET reserved_count = reserved_count + 1 WHERE id = $1 AND reserved_count < total`) s kompenzačním uvolněním (`releaseItemUnit`) při selhání zápisu do MongoDB (ověřitelné přes `npm run verify:concurrency`). Zbývající teoretické omezení bez distribuovaného outboxu je náhlý pád Node.js procesu přesně mezi úspěšnou rezervací v PostgreSQL a zápisem do MongoDB (resp. při selhání samotné kompenzace), což by v produkci řešil transakční outbox nebo periodická rekonciliace.
 - **Single-tenant data a rozsah CRUD:** Tabulky `trial_users`, `trial_items` a kolekce `trial_loans` nesegmentují data podle `awid`. Správa uživatelů a položek probíhá přes idempotentní seed (`npm run db:seed`), nikoli přes samostatné `create` endpointy.

@@ -7,12 +7,12 @@ function createMocks() {
     findUserById: jest.fn(),
     findItemById: jest.fn(),
     listItems: jest.fn(),
+    reserveItemUnit: jest.fn(),
+    releaseItemUnit: jest.fn(),
   };
 
   const mongoDao = {
     ping: jest.fn().mockResolvedValue(true),
-    countLoansByItemId: jest.fn(),
-    countLoansGroupedByItemId: jest.fn(),
     createLoan: jest.fn(),
     listLoansByUserId: jest.fn(),
   };
@@ -29,25 +29,27 @@ function createMocks() {
 }
 
 describe("TrialAbl (isolated unit tests)", () => {
-  test("createLoan throws ITEM_NOT_AVAILABLE and does not persist when availability is 0", async () => {
+  test("createLoan throws ITEM_NOT_AVAILABLE and does not persist when atomic reservation returns null", async () => {
     const { abl, pgDao, mongoDao } = createMocks();
     pgDao.findUserById.mockResolvedValue({ id: "user-1", displayName: "Alice Nováková" });
-    pgDao.findItemById.mockResolvedValue({ id: "item-1", name: "Projektor Epson", total: 1 });
-    mongoDao.countLoansByItemId.mockResolvedValue(1);
+    pgDao.findItemById.mockResolvedValue({ id: "item-1", name: "Projektor Epson", total: 1, reservedCount: 1 });
+    pgDao.reserveItemUnit.mockResolvedValue(null);
 
     await expect(abl.createLoan({ userId: "user-1", itemId: "item-1" })).rejects.toMatchObject({
       name: "DomainError",
       code: ERROR_CODES.ITEM_NOT_AVAILABLE,
     });
 
+    expect(pgDao.reserveItemUnit).toHaveBeenCalledWith("item-1");
     expect(mongoDao.createLoan).not.toHaveBeenCalled();
+    expect(pgDao.releaseItemUnit).not.toHaveBeenCalled();
   });
 
-  test("createLoan creates loan with server-generated id and createdAt when item is available", async () => {
+  test("createLoan reserves unit and persists loan with server-generated id and createdAt", async () => {
     const { abl, pgDao, mongoDao } = createMocks();
     pgDao.findUserById.mockResolvedValue({ id: "user-1", displayName: "Alice Nováková" });
-    pgDao.findItemById.mockResolvedValue({ id: "item-2", name: "Notebook ThinkPad", total: 3 });
-    mongoDao.countLoansByItemId.mockResolvedValue(1);
+    pgDao.findItemById.mockResolvedValue({ id: "item-2", name: "Notebook ThinkPad", total: 3, reservedCount: 1 });
+    pgDao.reserveItemUnit.mockResolvedValue({ id: "item-2", name: "Notebook ThinkPad", total: 3, reservedCount: 2 });
     mongoDao.createLoan.mockImplementation(async (loan) => loan);
 
     const result = await abl.createLoan({ userId: "user-1", itemId: "item-2" });
@@ -58,6 +60,7 @@ describe("TrialAbl (isolated unit tests)", () => {
       itemId: "item-2",
       createdAt: "2026-12-20T10:00:00.000Z",
     });
+    expect(pgDao.reserveItemUnit).toHaveBeenCalledWith("item-2");
     expect(mongoDao.createLoan).toHaveBeenCalledTimes(1);
     expect(mongoDao.createLoan).toHaveBeenCalledWith({
       id: "loan-uuid-123",
@@ -65,6 +68,24 @@ describe("TrialAbl (isolated unit tests)", () => {
       itemId: "item-2",
       createdAt: "2026-12-20T10:00:00.000Z",
     });
+    expect(pgDao.releaseItemUnit).not.toHaveBeenCalled();
+  });
+
+  test("createLoan compensates PG reservation via releaseItemUnit if MongoDB write fails", async () => {
+    const { abl, pgDao, mongoDao } = createMocks();
+    pgDao.findUserById.mockResolvedValue({ id: "user-1", displayName: "Alice Nováková" });
+    pgDao.findItemById.mockResolvedValue({ id: "item-1", name: "Projektor Epson", total: 1, reservedCount: 0 });
+    pgDao.reserveItemUnit.mockResolvedValue({ id: "item-1", name: "Projektor Epson", total: 1, reservedCount: 1 });
+    pgDao.releaseItemUnit.mockResolvedValue({ id: "item-1", name: "Projektor Epson", total: 1, reservedCount: 0 });
+    const mongoFailure = new Error("MongoDB write timeout");
+    mongoDao.createLoan.mockRejectedValue(mongoFailure);
+
+    await expect(abl.createLoan({ userId: "user-1", itemId: "item-1" })).rejects.toThrow("MongoDB write timeout");
+
+    expect(pgDao.reserveItemUnit).toHaveBeenCalledWith("item-1");
+    expect(mongoDao.createLoan).toHaveBeenCalledTimes(1);
+    expect(pgDao.releaseItemUnit).toHaveBeenCalledTimes(1);
+    expect(pgDao.releaseItemUnit).toHaveBeenCalledWith("item-1");
   });
 
   test("createLoan throws USER_NOT_FOUND when user does not exist", async () => {
@@ -77,6 +98,7 @@ describe("TrialAbl (isolated unit tests)", () => {
     });
 
     expect(pgDao.findItemById).not.toHaveBeenCalled();
+    expect(pgDao.reserveItemUnit).not.toHaveBeenCalled();
     expect(mongoDao.createLoan).not.toHaveBeenCalled();
   });
 
@@ -89,21 +111,17 @@ describe("TrialAbl (isolated unit tests)", () => {
       code: ERROR_CODES.ITEM_NOT_FOUND,
     });
 
-    expect(mongoDao.countLoansByItemId).not.toHaveBeenCalled();
+    expect(pgDao.reserveItemUnit).not.toHaveBeenCalled();
     expect(mongoDao.createLoan).not.toHaveBeenCalled();
   });
 
-  test("listItems computes available counts from PG items and MongoDB loan counts", async () => {
-    const { abl, pgDao, mongoDao } = createMocks();
+  test("listItems computes available counts from PG total and reservedCount", async () => {
+    const { abl, pgDao } = createMocks();
     pgDao.listItems.mockResolvedValue([
-      { id: "item-1", name: "Projektor Epson", total: 1 },
-      { id: "item-2", name: "Notebook ThinkPad", total: 3 },
-      { id: "item-3", name: "USB-C Dokovací stanice", total: 2 },
+      { id: "item-1", name: "Projektor Epson", total: 1, reservedCount: 1 },
+      { id: "item-2", name: "Notebook ThinkPad", total: 3, reservedCount: 2 },
+      { id: "item-3", name: "USB-C Dokovací stanice", total: 2, reservedCount: 0 },
     ]);
-    mongoDao.countLoansGroupedByItemId.mockResolvedValue({
-      "item-1": 1,
-      "item-2": 2,
-    });
 
     const result = await abl.listItems();
 

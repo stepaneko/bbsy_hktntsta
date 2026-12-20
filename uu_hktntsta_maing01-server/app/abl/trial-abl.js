@@ -57,22 +57,16 @@ class TrialAbl {
   }
 
   async listItems() {
-    // hds 1 - load items from PG and aggregated loan counts from MongoDB
-    const [items, loanCounts] = await Promise.all([
-      this.pgDao.listItems(),
-      this.mongoDao.countLoansGroupedByItemId(),
-    ]);
+    // hds 1 - load items including reserved_count from PostgreSQL
+    const items = await this.pgDao.listItems();
 
-    // hds 2 - compute available count for each item
-    const itemList = items.map((item) => {
-      const loaned = loanCounts[item.id] || 0;
-      return {
-        id: item.id,
-        name: item.name,
-        total: item.total,
-        available: Math.max(0, item.total - loaned),
-      };
-    });
+    // hds 2 - compute available count from PG source of truth
+    const itemList = items.map((item) => ({
+      id: item.id,
+      name: item.name,
+      total: item.total,
+      available: Math.max(0, item.total - item.reservedCount),
+    }));
 
     return { itemList };
   }
@@ -90,18 +84,17 @@ class TrialAbl {
       throw new DomainError(ERROR_CODES.ITEM_NOT_FOUND, `Item '${itemId}' does not exist.`, { itemId });
     }
 
-    // hds 3 - verify item availability using active loans in MongoDB
-    const loanedCount = await this.mongoDao.countLoansByItemId(itemId);
-    const available = item.total - loanedCount;
-    if (available <= 0) {
+    // hds 3 - atomically reserve 1 unit in PostgreSQL (prevents race condition on last unit)
+    const reserved = await this.pgDao.reserveItemUnit(itemId);
+    if (!reserved) {
       throw new DomainError(
         ERROR_CODES.ITEM_NOT_AVAILABLE,
         `Item '${itemId}' has no available copies.`,
-        { itemId, total: item.total, loanedCount }
+        { itemId, total: item.total, reservedCount: item.reservedCount }
       );
     }
 
-    // hds 4 - generate server-side id & createdAt and persist loan in MongoDB
+    // hds 4 - persist loan in MongoDB; compensate in PG if Mongo write fails
     const loan = {
       id: this.idGenerator(),
       userId,
@@ -109,7 +102,12 @@ class TrialAbl {
       createdAt: this.now().toISOString(),
     };
 
-    return this.mongoDao.createLoan(loan);
+    try {
+      return await this.mongoDao.createLoan(loan);
+    } catch (err) {
+      await this.pgDao.releaseItemUnit(itemId);
+      throw err;
+    }
   }
 
   async listLoansByUser({ userId }) {

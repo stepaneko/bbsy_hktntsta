@@ -29,8 +29,27 @@ async function seed() {
     CREATE TABLE IF NOT EXISTS trial_items (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL CHECK (char_length(btrim(name)) BETWEEN 1 AND 120),
-      total INTEGER NOT NULL CHECK (total > 0)
+      total INTEGER NOT NULL CHECK (total > 0),
+      reserved_count INTEGER NOT NULL DEFAULT 0
     );
+  `);
+
+  await pool.query(`
+    ALTER TABLE trial_items
+    ADD COLUMN IF NOT EXISTS reserved_count INTEGER NOT NULL DEFAULT 0;
+  `);
+
+  await pool.query(`
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'trial_items_reserved_count_check'
+      ) THEN
+        ALTER TABLE trial_items
+        ADD CONSTRAINT trial_items_reserved_count_check
+        CHECK (reserved_count >= 0 AND reserved_count <= total);
+      END IF;
+    END $$;
   `);
 
   for (const user of SEED_USERS) {
@@ -50,11 +69,15 @@ async function seed() {
   console.log("PostgreSQL init & seed completed successfully.");
 }
 
-seed()
-  .catch((err) => {
-    console.error("Failed to seed PostgreSQL:", err);
-    process.exitCode = 1;
-  })
-  .finally(async () => {
-    await closePgPool();
-  });
+if (require.main === module) {
+  seed()
+    .catch((err) => {
+      console.error("Failed to seed PostgreSQL:", err);
+      process.exitCode = 1;
+    })
+    .finally(async () => {
+      await closePgPool();
+    });
+}
+
+module.exports = { seed };
